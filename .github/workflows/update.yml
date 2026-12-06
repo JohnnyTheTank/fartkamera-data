@@ -1,17 +1,30 @@
-name: Uppdatera kameror
+name: Uppdatera kameror och hastighetsgränser
 
 on:
   schedule:
     - cron: "17 2 * * *"   # varje natt 02:17 UTC
   workflow_dispatch:        # går också att köra för hand under Actions
+    inputs:
+      speed:
+        description: "Hämta om hastighetsgränserna (tar ca 30 min)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   actions: write
 
+concurrency:
+  group: update
+  cancel-in-progress: false
+
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      TRAFIKVERKET_KEY: ${{ secrets.TRAFIKVERKET_KEY }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
 
@@ -20,11 +33,9 @@ jobs:
           python-version: "3.12"
 
       - name: Hämta kameror från Trafikverket
-        env:
-          TRAFIKVERKET_KEY: ${{ secrets.TRAFIKVERKET_KEY }}
         run: python fetch_cameras.py
 
-      - name: Spara om något ändrats
+      - name: Spara kamerorna om något ändrats
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -36,9 +47,45 @@ jobs:
             git push
           fi
 
+      # Webbplatsen (kameror + kartrutor) ligger i grenen gh-pages.
+      # Den skrivs över med en enda commit varje gång, så att repot inte växer.
+      - name: Hämta den publicerade webbplatsen
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          if ! git clone --quiet --depth 1 --branch gh-pages "$url" site; then
+            mkdir site && git -C site init --quiet && git -C site remote add origin "$url"
+          fi
+          cp docs/cameras.json site/cameras.json
+          touch site/.nojekyll
+
+      # Hastighetsgränserna hämtas om på söndagar, när någon ber om det,
+      # och första gången (när inga rutor finns).
+      - name: Hämta hastighetsgränser från Trafikverket
+        if: ${{ inputs.speed || github.event_name == 'schedule' }}
+        run: |
+          if [ "${{ inputs.speed }}" = "true" ] || [ "$(date -u +%u)" = "7" ] || [ ! -f site/speed/index.json ]; then
+            python build_speed.py site/speed
+            python lookup_speed.py site/speed 59.32150 18.00350
+            python lookup_speed.py site/speed 59.34000 18.05860
+            python lookup_speed.py site/speed 57.70891 11.93652
+          else
+            echo "Inte söndag, hoppar över"
+          fi
+
+      - name: Publicera
+        run: |
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git rev-parse --quiet --verify HEAD >/dev/null && git diff --cached --quiet HEAD; then
+            echo "Inga ändringar"
+          else
+            commit=$(git commit-tree "$(git write-tree)" -m "Publicera")
+            git push --quiet --force origin "$commit:refs/heads/gh-pages"
+          fi
+
       # GitHub stänger av schemalagda jobb i repon utan aktivitet på 60 dagar.
       # Att slå på jobbet igen nollställer den räknaren.
       - name: Håll jobbet igång
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable"
