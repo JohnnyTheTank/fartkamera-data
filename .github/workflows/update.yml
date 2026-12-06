@@ -13,6 +13,7 @@ on:
 permissions:
   contents: write
   actions: write
+  pages: write
 
 concurrency:
   group: update
@@ -83,6 +84,8 @@ jobs:
           else
             commit=$(git commit-tree "$(git write-tree)" -m "Publicera")
             git push --quiet --force origin "$commit:refs/heads/gh-pages"
+            # Be GitHub Pages lägga ut den nya versionen.
+            gh api -X POST "repos/${{ github.repository }}/pages/builds" --silent
           fi
 
       # GitHub stänger av schemalagda jobb i repon utan aktivitet på 60 dagar.
