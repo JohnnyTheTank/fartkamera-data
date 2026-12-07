@@ -2,7 +2,13 @@
 """Hämtar skolor, förskolor och sjukhus i Sverige från OpenStreetMap och
 skriver places.json i den mapp som anges.
 
-Användning: fetch_places.py <mapp> [sparad-overpass-fil.json]
+Användning: fetch_places.py <mapp> [fil]
+
+Utan fil frågas Overpass-servrarna direkt. Det fungerar från en vanlig dator
+men sällan från GitHub, som servrarna ofta stänger ute. Det nattliga jobbet
+laddar därför ner hela Sverigekartan från Geofabrik, plockar ut platserna med
+verktyget osmium och skickar in resultatet som fil (.geojsonseq). En fil som
+slutar på .json läses som ett sparat svar från Overpass.
 
 Filen innehåller en rad per plats: [typ, latitud, longitud, namn]
 där typ är "s" (skola), "k" (förskola) eller "h" (sjukhus).
@@ -55,6 +61,34 @@ def download() -> dict:
     raise RuntimeError(f"Ingen Overpass-server svarade ({last})")
 
 
+def read_geojsonseq(path: Path) -> dict:
+    """Gör om osmiums export (en GeoJSON-rad per plats) till samma form som
+    Overpass svarar med. Platsen blir mitten av byggnadens eller områdets yta."""
+    def points(coords):
+        if coords and isinstance(coords[0], (int, float)):
+            yield coords
+        else:
+            for part in coords:
+                yield from points(part)
+
+    elements = []
+    with path.open(encoding="utf-8") as lines:
+        for line in lines:
+            line = line.strip("\x1e\n ")
+            if not line:
+                continue
+            feature = json.loads(line)
+            pts = list(points((feature.get("geometry") or {}).get("coordinates") or []))
+            if not pts:
+                continue
+            lons = [p[0] for p in pts]
+            lats = [p[1] for p in pts]
+            elements.append({"lat": (min(lats) + max(lats)) / 2,
+                             "lon": (min(lons) + max(lons)) / 2,
+                             "tags": feature.get("properties") or {}})
+    return {"elements": elements}
+
+
 def convert(data: dict) -> list[list]:
     places = []
     for element in data["elements"]:
@@ -74,7 +108,14 @@ def main() -> int:
         print(__doc__, file=sys.stderr)
         return 1
     out = Path(sys.argv[1]) / "places.json"
-    data = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8")) if len(sys.argv) > 2 else download()
+    if len(sys.argv) > 2:
+        source = Path(sys.argv[2])
+        if source.suffix == ".geojsonseq":
+            data = read_geojsonseq(source)
+        else:
+            data = json.loads(source.read_text(encoding="utf-8"))
+    else:
+        data = download()
 
     places = convert(data)
     if len(places) < MIN_PLACES:
