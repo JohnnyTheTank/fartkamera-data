@@ -1,4 +1,4 @@
-name: Uppdatera kameror och hastighetsgränser
+name: Uppdatera kameror, hastighetsgränser och platser
 
 on:
   schedule:
@@ -69,6 +69,16 @@ jobs:
             python lookup_speed.py site/speed 59.32150 18.00350
             python lookup_speed.py site/speed 59.34000 18.05860
             python lookup_speed.py site/speed 57.70891 11.93652
+          else
+            echo "Inte söndag, hoppar över"
+          fi
+
+      # Skolor, förskolor och sjukhus hämtas om på söndagar och första gången.
+      # Går det inte (kartservern är ibland upptagen) ligger den gamla filen kvar.
+      - name: Hämta skolor, förskolor och sjukhus från OpenStreetMap
+        run: |
+          if [ "$(date -u +%u)" = "7" ] || [ ! -f site/places.json ]; then
+            python fetch_places.py site || echo "::warning::Kunde inte hämta platser, behåller den gamla filen"
           else
             echo "Inte söndag, hoppar över"
           fi
