@@ -99,6 +99,8 @@ def convert(data: dict) -> list[list]:
         name = (element["tags"].get("name") or "").strip()[:60]
         places.append([kind, round(point["lat"], 5), round(point["lon"], 5), name])
     # Samma ordning varje gång, så att filen bara ändras när innehållet gör det.
+    # osmium ger vissa byggnader två gånger (som linje och som yta).
+    places = [list(p) for p in {tuple(p) for p in places}]
     places.sort(key=lambda p: (p[1], p[2], p[0], p[3]))
     return places
 
