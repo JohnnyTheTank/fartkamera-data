@@ -9,6 +9,10 @@ on:
         description: "Hämta om hastighetsgränserna (tar ca 30 min)"
         type: boolean
         default: false
+      places:
+        description: "Hämta om skolor, förskolor och sjukhus"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,15 +40,38 @@ jobs:
       - name: Hämta kameror från Trafikverket
         run: python fetch_cameras.py
 
-      - name: Spara kamerorna om något ändrats
+      # Skolor, förskolor och sjukhus hämtas om på söndagar. Först ur Geofabriks
+      # Sverigekarta (två adresser), sedan från Overpass. Kartservrarna stänger
+      # ibland ute GitHub. Går inget av det ligger den gamla filen kvar.
+      - name: Hämta skolor, förskolor och sjukhus från OpenStreetMap
+        if: ${{ inputs.places || github.event_name == 'schedule' }}
+        run: |
+          if [ "${{ inputs.places }}" != "true" ] && [ "$(date -u +%u)" != "7" ]; then
+            echo "Inte söndag, hoppar över"
+            exit 0
+          fi
+          from_map() {
+            curl -sSfL --retry 3 --retry-delay 20 --retry-all-errors -A "fartkamera-data" -o sweden.osm.pbf "$1" \
+              && sudo apt-get install -y -qq osmium-tool >/dev/null \
+              && osmium tags-filter sweden.osm.pbf nwr/amenity=school,kindergarten,hospital -o places.osm.pbf --overwrite \
+              && osmium export places.osm.pbf -f geojsonseq -o places.geojsonseq --overwrite \
+              && python fetch_places.py docs places.geojsonseq
+          }
+          from_map https://download.geofabrik.de/europe/sweden-latest.osm.pbf \
+            || from_map https://ftp5.gwdg.de/pub/misc/openstreetmap/download.geofabrik.de/sweden-latest.osm.pbf \
+            || python fetch_places.py docs \
+            || echo "::warning::Kunde inte hämta platser, behåller den gamla filen"
+          rm -f sweden.osm.pbf places.osm.pbf places.geojsonseq
+
+      - name: Spara kameror och platser om något ändrats
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/cameras.json
+          git add docs/cameras.json docs/places.json
           if git diff --cached --quiet; then
             echo "Inga ändringar"
           else
-            git commit -m "Uppdatera kameror"
+            git commit -m "Uppdatera kameror och platser"
             git push
           fi
 
@@ -57,6 +84,7 @@ jobs:
             mkdir site && git -C site init --quiet && git -C site remote add origin "$url"
           fi
           cp docs/cameras.json site/cameras.json
+          cp docs/places.json site/places.json
           touch site/.nojekyll
 
       # Hastighetsgränserna hämtas om på söndagar, när någon ber om det,
@@ -69,24 +97,6 @@ jobs:
             python lookup_speed.py site/speed 59.32150 18.00350
             python lookup_speed.py site/speed 59.34000 18.05860
             python lookup_speed.py site/speed 57.70891 11.93652
-          else
-            echo "Inte söndag, hoppar över"
-          fi
-
-      # Skolor, förskolor och sjukhus hämtas om på söndagar och första gången.
-      # Går det inte (kartservern är ibland upptagen) ligger den gamla filen kvar.
-      - name: Hämta skolor, förskolor och sjukhus från OpenStreetMap
-        run: |
-          if [ "$(date -u +%u)" = "7" ] || [ ! -f site/places.json ]; then
-            (
-              set -e
-              sudo apt-get install -y -qq osmium-tool >/dev/null
-              curl -sSfL -A "fartkamera-data" -o sweden.osm.pbf https://download.geofabrik.de/europe/sweden-latest.osm.pbf
-              osmium tags-filter sweden.osm.pbf nwr/amenity=school,kindergarten,hospital -o places.osm.pbf
-              osmium export places.osm.pbf -f geojsonseq -o places.geojsonseq
-              python fetch_places.py site places.geojsonseq
-            ) || echo "::warning::Kunde inte hämta platser, behåller den gamla filen"
-            rm -f sweden.osm.pbf places.osm.pbf places.geojsonseq
           else
             echo "Inte söndag, hoppar över"
           fi
