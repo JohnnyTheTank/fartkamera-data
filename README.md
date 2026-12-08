@@ -8,12 +8,16 @@ Färdiga datafiler för appen Fartkamera. Allt tas fram av GitHub Actions
 | `cameras.json` | Sveriges fartkameror | Trafikverkets öppna API (TrafficSafetyCamera) | Varje natt |
 | `speed/<ruta>.bin` | Hastighetsgränser som kartrutor | Trafikverket, NVDB (Hastighetsgräns) | Söndagar |
 | `places.json` | Skolor, förskolor och sjukhus | OpenStreetMap | Söndagar |
+| `cameras_no.json` | Norges fartkameror | Statens vegvesen, NVDB (ATK-punkt) | Varje natt |
+| `speed_no/<ruta>.bin` | Norges hastighetsgränser som kartrutor | Statens vegvesen, NVDB (Fartsgrense) | Söndagar |
 
 Adress: `https://perohman.github.io/fartkamera-data/<fil>`
 
 ## Licens för data
 
 - Kameror och hastighetsgränser: Trafikverket, öppna data.
+- Norska kameror och hastighetsgränser: © Statens vegvesen, licens
+  [NLOD](https://data.norge.no/nlod/no/2.0).
 - `places.json`: © OpenStreetMap-bidragsgivare, licens
   [ODbL](https://opendatacommons.org/licenses/odbl/). Se
   [openstreetmap.org/copyright](https://www.openstreetmap.org/copyright).

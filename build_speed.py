@@ -148,7 +148,7 @@ def encode(speed: int, direction: int, points) -> bytes:
     return b"".join(out), len(out)
 
 
-def build(rows, out_dir: Path) -> dict:
+def build(rows, out_dir: Path, min_rows: int = MIN_ROWS, source: str = "Trafikverket NVDB") -> dict:
     today = date.today().isoformat()
     tiles = defaultdict(list)       # (latIdx, lonIdx) -> [(gid, bytes, antal)]
     stats = Counter()
@@ -206,7 +206,7 @@ def build(rows, out_dir: Path) -> dict:
     print("Gränser:", dict(sorted(speeds.items())))
     print("Fordon (vanligaste):", vehicles.most_common(8))
 
-    if stats["sträckor"] < MIN_ROWS:
+    if stats["sträckor"] < min_rows:
         raise RuntimeError(f"Bara {stats['sträckor']} sträckor, publicerar inte")
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -223,7 +223,7 @@ def build(rows, out_dir: Path) -> dict:
 
     index = {
         "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "source": "Trafikverket NVDB",
+        "source": source,
         "segments": stats["sträckor"],
         "tiles": len(tiles),
         "bytes": total,

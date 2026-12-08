@@ -6,7 +6,7 @@ on:
   workflow_dispatch:        # går också att köra för hand under Actions
     inputs:
       speed:
-        description: "Hämta om hastighetsgränserna (tar ca 30 min)"
+        description: "Hämta om hastighetsgränserna, Sverige och Norge (tar ca 45 min)"
         type: boolean
         default: false
       places:
@@ -40,6 +40,10 @@ jobs:
       - name: Hämta kameror från Trafikverket
         run: python fetch_cameras.py
 
+      # Norge: öppet API utan nyckel. Går det inte ligger den gamla filen kvar.
+      - name: Hämta kameror från Statens vegvesen (Norge)
+        run: python fetch_cameras_no.py || echo "::warning::Kunde inte hämta norska kameror, behåller den gamla filen"
+
       # Skolor, förskolor och sjukhus hämtas om på söndagar. Först ur Geofabriks
       # Sverigekarta (två adresser), sedan från Overpass. Kartservrarna stänger
       # ibland ute GitHub. Går inget av det ligger den gamla filen kvar.
@@ -67,7 +71,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/cameras.json docs/places.json
+          git add docs/cameras.json docs/cameras_no.json docs/places.json
           if git diff --cached --quiet; then
             echo "Inga ändringar"
           else
@@ -85,6 +89,7 @@ jobs:
           fi
           cp docs/cameras.json site/cameras.json
           cp docs/places.json site/places.json
+          cp docs/cameras_no.json site/cameras_no.json
           touch site/.nojekyll
 
       # Hastighetsgränserna hämtas om på söndagar, när någon ber om det,
@@ -97,6 +102,18 @@ jobs:
             python lookup_speed.py site/speed 59.32150 18.00350
             python lookup_speed.py site/speed 59.34000 18.05860
             python lookup_speed.py site/speed 57.70891 11.93652
+          else
+            echo "Inte söndag, hoppar över"
+          fi
+
+      - name: Hämta hastighetsgränser från Statens vegvesen (Norge)
+        if: ${{ inputs.speed || github.event_name == 'schedule' }}
+        run: |
+          if [ "${{ inputs.speed }}" = "true" ] || [ "$(date -u +%u)" = "7" ] || [ ! -f site/speed_no/index.json ]; then
+            { python build_speed_no.py site/speed_no \
+                && python lookup_speed.py site/speed_no 59.93426 10.79652 \
+                && python lookup_speed.py site/speed_no 61.53762 6.05376; } \
+              || echo "::warning::Kunde inte hämta norska hastighetsgränser, behåller de gamla rutorna"
           else
             echo "Inte söndag, hoppar över"
           fi
