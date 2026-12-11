@@ -1,5 +1,7 @@
 # fartkamera-data
 
+[![On GitHub's Eye View](https://img.shields.io/badge/on-GitHub's_Eye_View-39d0ff)](https://johnnythetank.github.io/githubs-eye-view/#layers=nordic-speed-cameras)
+
 Färdiga datafiler för appen Fartkamera. Allt tas fram av GitHub Actions
 (`.github/workflows/update.yml`) och läggs ut via GitHub Pages från grenen `gh-pages`.
 
